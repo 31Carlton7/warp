@@ -3026,6 +3026,7 @@ impl BlocklistAIController {
                         LlmProvider::Openai => Some("OpenAI"),
                         LlmProvider::Xai => Some("xAI"),
                         LlmProvider::Openrouter => Some("OpenRouter"),
+                        LlmProvider::AiGateway => Some("Vercel AI Gateway"),
                         LlmProvider::AwsBedrock | LlmProvider::Unknown => None,
                     });
                     RenderableAIError::InvalidApiKey {

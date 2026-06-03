@@ -25,6 +25,7 @@ pub struct ApiKeys {
     pub anthropic: Option<String>,
     pub openai: Option<String>,
     pub open_router: Option<String>,
+    pub ai_gateway: Option<String>,
     pub custom_endpoints: Vec<CustomEndpoint>,
 }
 
@@ -65,6 +66,7 @@ impl ApiKeys {
             || self.anthropic.is_some()
             || self.google.is_some()
             || self.open_router.is_some()
+            || self.ai_gateway.is_some()
             || self
                 .custom_endpoints
                 .iter()
@@ -136,6 +138,12 @@ impl ApiKeyManager {
 
     pub fn set_open_router_key(&mut self, key: Option<String>, ctx: &mut ModelContext<Self>) {
         self.keys.open_router = key;
+        ctx.emit(ApiKeyManagerEvent::KeysUpdated);
+        self.write_keys_to_secure_storage(ctx);
+    }
+
+    pub fn set_ai_gateway_key(&mut self, key: Option<String>, ctx: &mut ModelContext<Self>) {
+        self.keys.ai_gateway = key;
         ctx.emit(ApiKeyManagerEvent::KeysUpdated);
         self.write_keys_to_secure_storage(ctx);
     }
@@ -310,6 +318,10 @@ impl ApiKeyManager {
             .then(|| self.keys.open_router.clone())
             .flatten()
             .unwrap_or_default();
+        let ai_gateway = include_byo_keys
+            .then(|| self.keys.ai_gateway.clone())
+            .flatten()
+            .unwrap_or_default();
 
         // Also include credentials when running with OIDC-managed Bedrock inference, regardless
         // of the per-user setting flag (which only applies to the local credential chain path).
@@ -331,6 +343,7 @@ impl ApiKeyManager {
             && openai.is_empty()
             && google.is_empty()
             && open_router.is_empty()
+            && ai_gateway.is_empty()
             && aws_credentials.is_none()
         {
             None
@@ -340,8 +353,10 @@ impl ApiKeyManager {
                 openai,
                 google,
                 open_router,
+                ai_gateway,
                 allow_use_of_warp_credits: false,
                 aws_credentials,
+                ..Default::default()
             })
         }
     }

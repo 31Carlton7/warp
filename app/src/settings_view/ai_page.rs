@@ -7145,6 +7145,7 @@ struct ApiKeysWidget {
     openai_api_key_editor: ViewHandle<EditorView>,
     anthropic_api_key_editor: ViewHandle<EditorView>,
     google_api_key_editor: ViewHandle<EditorView>,
+    ai_gateway_api_key_editor: ViewHandle<EditorView>,
 
     can_use_warp_credits_for_fallback: SwitchStateHandle,
     upgrade_highlight_index: HighlightedHyperlink,
@@ -7165,6 +7166,7 @@ impl ApiKeysWidget {
             openai: openai_key,
             anthropic: anthropic_key,
             google: google_key,
+            ai_gateway: ai_gateway_key,
             ..
         } = ApiKeyManager::as_ref(ctx).keys().clone();
 
@@ -7252,11 +7254,18 @@ impl ApiKeysWidget {
             set_google_key,
             "AIzaSy..."
         );
+        create_api_key_editor!(
+            ai_gateway_api_key_editor,
+            ai_gateway_key,
+            set_ai_gateway_key,
+            "vck_..."
+        );
 
         Self {
             openai_api_key_editor,
             anthropic_api_key_editor,
             google_api_key_editor,
+            ai_gateway_api_key_editor,
 
             can_use_warp_credits_for_fallback: Default::default(),
             upgrade_highlight_index: Default::default(),
@@ -7330,6 +7339,13 @@ impl ApiKeysWidget {
             appearance,
             "Google API key",
             self.google_api_key_editor.clone(),
+            is_enabled,
+            app,
+        ));
+        column.add_child(self.render_api_key_input(
+            appearance,
+            "Vercel AI Gateway API key",
+            self.ai_gateway_api_key_editor.clone(),
             is_enabled,
             app,
         ));

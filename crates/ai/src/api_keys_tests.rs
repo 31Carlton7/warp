@@ -68,6 +68,7 @@ fn serde_round_trip_with_provider_keys() {
         anthropic: Some("sk-ant-abc".into()),
         google: Some("AIzaSy123".into()),
         open_router: Some("sk-or-xxx".into()),
+        ai_gateway: Some("vck_xxx".into()),
         custom_endpoints: vec![],
     };
     let json = serde_json::to_string(&keys).unwrap();
@@ -82,6 +83,7 @@ fn serde_round_trip_with_custom_endpoints() {
         anthropic: None,
         google: None,
         open_router: None,
+        ai_gateway: None,
         custom_endpoints: vec![
             endpoint("ep1", "https://a.io/v1", "key1", &[("gpt-4", Some("fast"))]),
             endpoint(
