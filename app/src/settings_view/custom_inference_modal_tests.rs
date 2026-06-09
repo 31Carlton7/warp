@@ -78,15 +78,15 @@ fn endpoint_form_valid_rejects_invalid_current_url() {
     assert!(!is_endpoint_form_valid(
         "Endpoint",
         "http://api.example.com/v1",
-        "key",
+        true,
         true
     ));
 }
 
 #[test]
 fn endpoint_form_valid_requires_non_empty_url() {
-    assert!(!is_endpoint_form_valid("Endpoint", "", "key", true));
-    assert!(!is_endpoint_form_valid("Endpoint", "   ", "key", true));
+    assert!(!is_endpoint_form_valid("Endpoint", "", true, true));
+    assert!(!is_endpoint_form_valid("Endpoint", "   ", true, true));
 }
 
 #[test]
@@ -94,7 +94,17 @@ fn endpoint_form_valid_accepts_complete_valid_form() {
     assert!(is_endpoint_form_valid(
         "Endpoint",
         "https://api.example.com/v1",
-        "key",
+        true,
+        true
+    ));
+}
+
+#[test]
+fn endpoint_form_valid_requires_available_api_key() {
+    assert!(!is_endpoint_form_valid(
+        "Endpoint",
+        "https://api.example.com/v1",
+        false,
         true
     ));
 }

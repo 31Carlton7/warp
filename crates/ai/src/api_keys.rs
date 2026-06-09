@@ -7,6 +7,13 @@ use warpui_extras::secure_storage::{self, AppContextExt};
 pub use crate::aws_credentials::{AwsCredentials, AwsCredentialsState};
 
 const SECURE_STORAGE_KEY: &str = "AiApiKeys";
+pub const AI_GATEWAY_BASE_URL: &str = "https://ai-gateway.vercel.sh/v1";
+
+pub fn is_ai_gateway_base_url(url: &str) -> bool {
+    url.trim()
+        .trim_end_matches('/')
+        .eq_ignore_ascii_case(AI_GATEWAY_BASE_URL)
+}
 
 /// Emitted when user-provided API keys are updated in-memory.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -61,6 +68,20 @@ impl CustomEndpointModel {
 }
 
 impl ApiKeys {
+    pub fn api_key_for_custom_endpoint<'a>(
+        &'a self,
+        endpoint: &'a CustomEndpoint,
+    ) -> Option<&'a str> {
+        if !endpoint.api_key.trim().is_empty() {
+            return Some(endpoint.api_key.as_str());
+        }
+
+        is_ai_gateway_base_url(&endpoint.url)
+            .then(|| self.ai_gateway.as_deref())
+            .flatten()
+            .filter(|key| !key.trim().is_empty())
+    }
+
     pub fn has_any_key(&self) -> bool {
         self.openai.is_some()
             || self.anthropic.is_some()
@@ -70,7 +91,7 @@ impl ApiKeys {
             || self
                 .custom_endpoints
                 .iter()
-                .any(|endpoint| !endpoint.api_key.trim().is_empty())
+                .any(|endpoint| self.api_key_for_custom_endpoint(endpoint).is_some())
     }
 
     /// Returns `true` when the user has at least one custom endpoint configured.
@@ -269,24 +290,27 @@ impl ApiKeyManager {
             .keys
             .custom_endpoints
             .iter()
-            .filter(|endpoint| !endpoint.url.trim().is_empty() && !endpoint.api_key.is_empty())
-            .map(
-                |endpoint| api::request::settings::custom_model_providers::CustomModelProvider {
-                    base_url: endpoint.url.clone(),
-                    api_key: endpoint.api_key.clone(),
-                    models: endpoint
-                        .models
-                        .iter()
-                        .filter(|m| !m.name.trim().is_empty() && !m.config_key.is_empty())
-                        .map(
-                            |m| api::request::settings::custom_model_providers::CustomModel {
-                                slug: m.name.clone(),
-                                config_key: m.config_key.clone(),
-                            },
-                        )
-                        .collect(),
-                },
-            )
+            .filter(|endpoint| !endpoint.url.trim().is_empty())
+            .filter_map(|endpoint| {
+                let api_key = self.keys.api_key_for_custom_endpoint(endpoint)?;
+                Some(
+                    api::request::settings::custom_model_providers::CustomModelProvider {
+                        base_url: endpoint.url.clone(),
+                        api_key: api_key.to_string(),
+                        models: endpoint
+                            .models
+                            .iter()
+                            .filter(|m| !m.name.trim().is_empty() && !m.config_key.is_empty())
+                            .map(
+                                |m| api::request::settings::custom_model_providers::CustomModel {
+                                    slug: m.name.clone(),
+                                    config_key: m.config_key.clone(),
+                                },
+                            )
+                            .collect(),
+                    },
+                )
+            })
             .filter(|provider| !provider.models.is_empty())
             .collect();
 

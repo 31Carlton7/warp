@@ -1319,7 +1319,7 @@ fn get_new_agent_mode_choices(
 fn build_custom_llm_infos(keys: &ai::api_keys::ApiKeys) -> Vec<LLMInfo> {
     keys.custom_endpoints
         .iter()
-        .filter(|ep| !ep.url.trim().is_empty() && !ep.api_key.is_empty())
+        .filter(|ep| !ep.url.trim().is_empty() && keys.api_key_for_custom_endpoint(ep).is_some())
         .flat_map(|endpoint| {
             endpoint
                 .models

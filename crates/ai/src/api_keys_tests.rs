@@ -252,6 +252,47 @@ fn empty_api_key_endpoints_are_skipped() {
 }
 
 #[test]
+fn ai_gateway_endpoint_uses_ai_gateway_key_when_endpoint_key_empty() {
+    let mgr = make_manager(ApiKeys {
+        ai_gateway: Some("vck-test".into()),
+        custom_endpoints: vec![endpoint_with_keys(
+            "Vercel AI Gateway",
+            AI_GATEWAY_BASE_URL,
+            "",
+            &[(
+                "anthropic/claude-opus-4.8",
+                Some("Opus 4.8"),
+                "uuid-gateway",
+            )],
+        )],
+        ..Default::default()
+    });
+    let result = mgr.custom_model_providers_for_request(true).unwrap();
+    assert_eq!(result.providers.len(), 1);
+    assert_eq!(result.providers[0].base_url, AI_GATEWAY_BASE_URL);
+    assert_eq!(result.providers[0].api_key, "vck-test");
+    assert_eq!(
+        result.providers[0].models[0].slug,
+        "anthropic/claude-opus-4.8"
+    );
+    assert_eq!(result.providers[0].models[0].config_key, "uuid-gateway");
+}
+
+#[test]
+fn ai_gateway_endpoint_without_any_key_is_skipped() {
+    let mgr = make_manager(ApiKeys {
+        custom_endpoints: vec![endpoint_with_keys(
+            "Vercel AI Gateway",
+            AI_GATEWAY_BASE_URL,
+            "",
+            &[("anthropic/claude-opus-4.8", None, "uuid-gateway")],
+        )],
+        ..Default::default()
+    });
+    assert!(mgr.custom_model_providers_for_request(true).is_none());
+}
+
+#[test]
 fn endpoints_with_only_empty_models_are_skipped() {
     let mgr = make_manager(ApiKeys {
         custom_endpoints: vec![endpoint_with_keys(

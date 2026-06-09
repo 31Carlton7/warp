@@ -1,6 +1,6 @@
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
-use ::ai::api_keys::CustomEndpoint;
+use ::ai::api_keys::{is_ai_gateway_base_url, ApiKeyManager, CustomEndpoint};
 use url::Url;
 use warp_editor::editor::NavigationKey;
 use warpui::elements::{
@@ -429,6 +429,13 @@ impl CustomEndpointModal {
         let name = self.endpoint_name_editor.as_ref(app).buffer_text(app);
         let url = self.endpoint_url_editor.as_ref(app).buffer_text(app);
         let api_key = self.api_key_editor.as_ref(app).buffer_text(app);
+        let has_api_key = !api_key.trim().is_empty()
+            || (is_ai_gateway_base_url(&url)
+                && ApiKeyManager::as_ref(app)
+                    .keys()
+                    .ai_gateway
+                    .as_deref()
+                    .is_some_and(|key| !key.trim().is_empty()));
         let has_models = self.model_rows.iter().any(|row| {
             !row.name_editor
                 .as_ref(app)
@@ -436,7 +443,7 @@ impl CustomEndpointModal {
                 .trim()
                 .is_empty()
         });
-        is_endpoint_form_valid(&name, &url, &api_key, has_models)
+        is_endpoint_form_valid(&name, &url, has_api_key, has_models)
     }
 
     fn focus_next_editor(&self, current: &ViewHandle<EditorView>, ctx: &mut ViewContext<Self>) {
@@ -878,10 +885,10 @@ fn validate_url(url: &str) -> Result<(), &'static str> {
     Ok(())
 }
 
-fn is_endpoint_form_valid(name: &str, url: &str, api_key: &str, has_models: bool) -> bool {
+fn is_endpoint_form_valid(name: &str, url: &str, has_api_key: bool, has_models: bool) -> bool {
     !name.trim().is_empty()
         && !url.trim().is_empty()
-        && !api_key.trim().is_empty()
+        && has_api_key
         && has_models
         && validate_url(url).is_ok()
 }

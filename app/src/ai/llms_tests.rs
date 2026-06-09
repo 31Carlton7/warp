@@ -278,6 +278,29 @@ fn custom_llm_infos_skip_endpoints_with_empty_api_key() {
 }
 
 #[test]
+fn custom_llm_infos_include_ai_gateway_endpoint_with_saved_gateway_key() {
+    let keys = ai::api_keys::ApiKeys {
+        ai_gateway: Some("vck-test".into()),
+        custom_endpoints: vec![endpoint(
+            "VAIG",
+            ai::api_keys::AI_GATEWAY_BASE_URL,
+            "",
+            vec![model(
+                "anthropic/claude-opus-4.8",
+                Some("claude-4-8-opus-max"),
+                "uuid-gateway",
+            )],
+        )],
+        ..Default::default()
+    };
+    let infos = build_custom_llm_infos(&keys);
+    assert_eq!(infos.len(), 1);
+    assert_eq!(infos[0].display_name, "claude-4-8-opus-max");
+    assert_eq!(infos[0].id.as_str(), "uuid-gateway");
+    assert_eq!(infos[0].description.as_deref(), Some("Custom · VAIG"));
+}
+
+#[test]
 fn custom_llm_infos_skip_models_without_config_key() {
     let keys = ai::api_keys::ApiKeys {
         custom_endpoints: vec![endpoint(
