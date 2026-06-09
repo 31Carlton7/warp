@@ -57,29 +57,6 @@ fn should_not_clear_preference_requires_upgrade_with_byok() {
 }
 
 #[test]
-fn ai_gateway_key_counts_as_byok_for_supported_model_providers() {
-    App::test((), |mut app| async move {
-        let _solo_byok = FeatureFlag::SoloUserByok.override_enabled(true);
-
-        initialize_settings_for_tests(&mut app);
-        app.add_singleton_model(|_| AuthStateProvider::new_for_test());
-        app.add_singleton_model(UserWorkspaces::default_mock);
-
-        ApiKeyManager::handle(&app).update(&mut app, |manager, ctx| {
-            manager.set_ai_gateway_key(Some("vck_test".to_string()), ctx);
-        });
-
-        app.update(|ctx| {
-            assert!(is_using_api_key_for_provider(&LLMProvider::OpenAI, ctx));
-            assert!(is_using_api_key_for_provider(&LLMProvider::Anthropic, ctx));
-            assert!(is_using_api_key_for_provider(&LLMProvider::Google, ctx));
-            assert!(!is_using_api_key_for_provider(&LLMProvider::Xai, ctx));
-            assert!(!is_using_api_key_for_provider(&LLMProvider::Unknown, ctx));
-        });
-    });
-}
-
-#[test]
 fn llm_info_deserializes_without_base_model_name() {
     let raw = r#"{
             "display_name": "gpt-4o",

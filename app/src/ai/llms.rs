@@ -26,15 +26,9 @@ pub fn is_using_api_key_for_provider(provider: &LLMProvider, app: &AppContext) -
         .then(|| ApiKeyManager::as_ref(app).keys().clone());
 
     match provider {
-        LLMProvider::OpenAI => {
-            api_keys.is_some_and(|keys| keys.openai.is_some() || keys.ai_gateway.is_some())
-        }
-        LLMProvider::Anthropic => {
-            api_keys.is_some_and(|keys| keys.anthropic.is_some() || keys.ai_gateway.is_some())
-        }
-        LLMProvider::Google => {
-            api_keys.is_some_and(|keys| keys.google.is_some() || keys.ai_gateway.is_some())
-        }
+        LLMProvider::OpenAI => api_keys.is_some_and(|keys| keys.openai.is_some()),
+        LLMProvider::Anthropic => api_keys.is_some_and(|keys| keys.anthropic.is_some()),
+        LLMProvider::Google => api_keys.is_some_and(|keys| keys.google.is_some()),
         _ => false,
     }
 }
