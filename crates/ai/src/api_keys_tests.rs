@@ -196,6 +196,25 @@ fn custom_model_providers_populates_single_endpoint() {
 }
 
 #[test]
+fn ai_gateway_key_adds_default_gateway_models() {
+    let mgr = make_manager(ApiKeys {
+        ai_gateway: Some("vck-test".into()),
+        ..Default::default()
+    });
+
+    let result = mgr.custom_model_providers_for_request(true).unwrap();
+    assert_eq!(result.providers.len(), 1);
+    let provider = &result.providers[0];
+    assert_eq!(provider.base_url, AI_GATEWAY_BASE_URL);
+    assert_eq!(provider.api_key, "vck-test");
+    assert_eq!(provider.models.len(), AI_GATEWAY_MODELS.len());
+    assert!(provider.models.iter().any(|model| {
+        model.slug == "anthropic/claude-opus-4.8"
+            && model.config_key == "ai-gateway:anthropic/claude-opus-4.8"
+    }));
+}
+
+#[test]
 fn multiple_endpoints_all_serialize() {
     let mgr = make_manager(ApiKeys {
         custom_endpoints: vec![
@@ -268,14 +287,27 @@ fn ai_gateway_endpoint_uses_ai_gateway_key_when_endpoint_key_empty() {
         ..Default::default()
     });
     let result = mgr.custom_model_providers_for_request(true).unwrap();
-    assert_eq!(result.providers.len(), 1);
-    assert_eq!(result.providers[0].base_url, AI_GATEWAY_BASE_URL);
-    assert_eq!(result.providers[0].api_key, "vck-test");
-    assert_eq!(
-        result.providers[0].models[0].slug,
-        "anthropic/claude-opus-4.8"
-    );
-    assert_eq!(result.providers[0].models[0].config_key, "uuid-gateway");
+    let manual_provider = result
+        .providers
+        .iter()
+        .find(|provider| {
+            provider
+                .models
+                .iter()
+                .any(|model| model.config_key == "uuid-gateway")
+        })
+        .unwrap();
+    assert_eq!(manual_provider.base_url, AI_GATEWAY_BASE_URL);
+    assert_eq!(manual_provider.api_key, "vck-test");
+    assert_eq!(manual_provider.models[0].slug, "anthropic/claude-opus-4.8");
+    assert_eq!(manual_provider.models[0].config_key, "uuid-gateway");
+
+    assert!(!result.providers.iter().any(|provider| {
+        provider
+            .models
+            .iter()
+            .any(|model| model.config_key == "ai-gateway:anthropic/claude-opus-4.8")
+    }));
 }
 
 #[test]

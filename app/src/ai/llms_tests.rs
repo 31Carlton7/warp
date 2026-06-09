@@ -278,6 +278,27 @@ fn custom_llm_infos_skip_endpoints_with_empty_api_key() {
 }
 
 #[test]
+fn custom_llm_infos_include_default_ai_gateway_models_with_saved_gateway_key() {
+    let keys = ai::api_keys::ApiKeys {
+        ai_gateway: Some("vck-test".into()),
+        ..Default::default()
+    };
+
+    let infos = build_custom_llm_infos(&keys);
+    assert_eq!(infos.len(), ai::api_keys::AI_GATEWAY_MODELS.len());
+    let opus = infos
+        .iter()
+        .find(|info| info.id.as_str() == "ai-gateway:anthropic/claude-opus-4.8")
+        .unwrap();
+    assert_eq!(opus.display_name, "claude 4.8 opus");
+    assert_eq!(
+        opus.description.as_deref(),
+        Some("Custom · Vercel AI Gateway")
+    );
+    assert_eq!(opus.provider, LLMProvider::Anthropic);
+}
+
+#[test]
 fn custom_llm_infos_include_ai_gateway_endpoint_with_saved_gateway_key() {
     let keys = ai::api_keys::ApiKeys {
         ai_gateway: Some("vck-test".into()),
@@ -294,10 +315,18 @@ fn custom_llm_infos_include_ai_gateway_endpoint_with_saved_gateway_key() {
         ..Default::default()
     };
     let infos = build_custom_llm_infos(&keys);
-    assert_eq!(infos.len(), 1);
-    assert_eq!(infos[0].display_name, "claude-4-8-opus-max");
-    assert_eq!(infos[0].id.as_str(), "uuid-gateway");
-    assert_eq!(infos[0].description.as_deref(), Some("Custom · VAIG"));
+    let manual = infos
+        .iter()
+        .find(|info| info.id.as_str() == "uuid-gateway")
+        .unwrap();
+    assert_eq!(manual.display_name, "claude-4-8-opus-max");
+    assert_eq!(manual.description.as_deref(), Some("Custom · VAIG"));
+    assert!(!infos
+        .iter()
+        .any(|info| info.id.as_str() == "ai-gateway:anthropic/claude-opus-4.8"));
+    assert!(infos
+        .iter()
+        .any(|info| info.id.as_str() == "ai-gateway:openai/gpt-5.2"));
 }
 
 #[test]

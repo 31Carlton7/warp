@@ -1,7 +1,10 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, OnceLock};
 
-use ai::api_keys::{ApiKeyManager, ApiKeyManagerEvent, CustomEndpoint, CustomEndpointModel};
+use ai::api_keys::{
+    is_ai_gateway_base_url, AiGatewayModel, ApiKeyManager, ApiKeyManagerEvent, CustomEndpoint,
+    CustomEndpointModel, AI_GATEWAY_ENDPOINT_NAME, AI_GATEWAY_MODELS,
+};
 pub use ai::LLMId;
 use parking_lot::FairMutex;
 use serde::{de, Deserialize, Serialize};
@@ -1317,7 +1320,8 @@ fn get_new_agent_mode_choices(
 /// Endpoints with empty URL or API key, and models with empty name or config_key, are
 /// skipped — they shouldn't surface in the picker until the user finishes configuring them.
 fn build_custom_llm_infos(keys: &ai::api_keys::ApiKeys) -> Vec<LLMInfo> {
-    keys.custom_endpoints
+    let mut infos: Vec<_> = keys
+        .custom_endpoints
         .iter()
         .filter(|ep| !ep.url.trim().is_empty() && keys.api_key_for_custom_endpoint(ep).is_some())
         .flat_map(|endpoint| {
@@ -1327,7 +1331,27 @@ fn build_custom_llm_infos(keys: &ai::api_keys::ApiKeys) -> Vec<LLMInfo> {
                 .filter(|m| !m.name.trim().is_empty() && !m.config_key.is_empty())
                 .map(move |model| custom_llm_info_from(endpoint, model))
         })
-        .collect()
+        .collect();
+
+    if keys.has_ai_gateway_key() {
+        let configured_ai_gateway_slugs: HashSet<_> = keys
+            .custom_endpoints
+            .iter()
+            .filter(|ep| {
+                is_ai_gateway_base_url(&ep.url) && keys.api_key_for_custom_endpoint(ep).is_some()
+            })
+            .flat_map(|endpoint| endpoint.models.iter().map(|model| model.name.trim()))
+            .collect();
+
+        infos.extend(
+            AI_GATEWAY_MODELS
+                .iter()
+                .filter(|model| !configured_ai_gateway_slugs.contains(model.slug))
+                .map(ai_gateway_llm_info_from),
+        );
+    }
+
+    infos
 }
 
 fn custom_llm_info_from(endpoint: &CustomEndpoint, model: &CustomEndpointModel) -> LLMInfo {
@@ -1349,6 +1373,37 @@ fn custom_llm_info_from(endpoint: &CustomEndpoint, model: &CustomEndpointModel) 
         host_configs: HashMap::new(),
         discount_percentage: None,
         context_window: LLMContextWindow::default(),
+    }
+}
+
+fn ai_gateway_llm_info_from(model: &AiGatewayModel) -> LLMInfo {
+    LLMInfo {
+        display_name: model.display_name.to_string(),
+        base_model_name: model.display_name.to_string(),
+        id: model.config_key.into(),
+        reasoning_level: None,
+        usage_metadata: LLMUsageMetadata {
+            request_multiplier: 1,
+            credit_multiplier: None,
+        },
+        description: Some(format!("Custom · {AI_GATEWAY_ENDPOINT_NAME}")),
+        disable_reason: None,
+        vision_supported: true,
+        spec: None,
+        provider: ai_gateway_provider_for_slug(model.slug),
+        host_configs: HashMap::new(),
+        discount_percentage: None,
+        context_window: LLMContextWindow::default(),
+    }
+}
+
+fn ai_gateway_provider_for_slug(slug: &str) -> LLMProvider {
+    match slug.split_once('/').map(|(provider, _)| provider) {
+        Some("anthropic") => LLMProvider::Anthropic,
+        Some("google") => LLMProvider::Google,
+        Some("openai") => LLMProvider::OpenAI,
+        Some("xai") => LLMProvider::Xai,
+        _ => LLMProvider::Unknown,
     }
 }
 

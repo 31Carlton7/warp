@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 use warp_multi_agent_api as api;
@@ -8,6 +10,69 @@ pub use crate::aws_credentials::{AwsCredentials, AwsCredentialsState};
 
 const SECURE_STORAGE_KEY: &str = "AiApiKeys";
 pub const AI_GATEWAY_BASE_URL: &str = "https://ai-gateway.vercel.sh/v1";
+pub const AI_GATEWAY_ENDPOINT_NAME: &str = "Vercel AI Gateway";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AiGatewayModel {
+    pub display_name: &'static str,
+    pub slug: &'static str,
+    pub config_key: &'static str,
+}
+
+pub const AI_GATEWAY_MODEL_CONFIG_KEY_PREFIX: &str = "ai-gateway:";
+
+pub const AI_GATEWAY_MODELS: &[AiGatewayModel] = &[
+    AiGatewayModel {
+        display_name: "claude 4.8 opus",
+        slug: "anthropic/claude-opus-4.8",
+        config_key: "ai-gateway:anthropic/claude-opus-4.8",
+    },
+    AiGatewayModel {
+        display_name: "claude 4.7 opus",
+        slug: "anthropic/claude-opus-4.7",
+        config_key: "ai-gateway:anthropic/claude-opus-4.7",
+    },
+    AiGatewayModel {
+        display_name: "gpt-5.2",
+        slug: "openai/gpt-5.2",
+        config_key: "ai-gateway:openai/gpt-5.2",
+    },
+    AiGatewayModel {
+        display_name: "gpt-5.2 chat",
+        slug: "openai/gpt-5.2-chat",
+        config_key: "ai-gateway:openai/gpt-5.2-chat",
+    },
+    AiGatewayModel {
+        display_name: "gpt-5.2 codex",
+        slug: "openai/gpt-5.2-codex",
+        config_key: "ai-gateway:openai/gpt-5.2-codex",
+    },
+    AiGatewayModel {
+        display_name: "gemini 3.1 pro",
+        slug: "google/gemini-3.1-pro-preview",
+        config_key: "ai-gateway:google/gemini-3.1-pro-preview",
+    },
+    AiGatewayModel {
+        display_name: "gemini 3.5 flash",
+        slug: "google/gemini-3.5-flash",
+        config_key: "ai-gateway:google/gemini-3.5-flash",
+    },
+    AiGatewayModel {
+        display_name: "deepseek v4 pro",
+        slug: "deepseek/deepseek-v4-pro",
+        config_key: "ai-gateway:deepseek/deepseek-v4-pro",
+    },
+    AiGatewayModel {
+        display_name: "deepseek v4 flash",
+        slug: "deepseek/deepseek-v4-flash",
+        config_key: "ai-gateway:deepseek/deepseek-v4-flash",
+    },
+    AiGatewayModel {
+        display_name: "glm 5.1",
+        slug: "zai/glm-5.1",
+        config_key: "ai-gateway:zai/glm-5.1",
+    },
+];
 
 pub fn is_ai_gateway_base_url(url: &str) -> bool {
     url.trim()
@@ -68,6 +133,16 @@ impl CustomEndpointModel {
 }
 
 impl ApiKeys {
+    pub fn ai_gateway_key(&self) -> Option<&str> {
+        self.ai_gateway
+            .as_deref()
+            .filter(|key| !key.trim().is_empty())
+    }
+
+    pub fn has_ai_gateway_key(&self) -> bool {
+        self.ai_gateway_key().is_some()
+    }
+
     pub fn api_key_for_custom_endpoint<'a>(
         &'a self,
         endpoint: &'a CustomEndpoint,
@@ -77,9 +152,8 @@ impl ApiKeys {
         }
 
         is_ai_gateway_base_url(&endpoint.url)
-            .then(|| self.ai_gateway.as_deref())
+            .then(|| self.ai_gateway_key())
             .flatten()
-            .filter(|key| !key.trim().is_empty())
     }
 
     pub fn has_any_key(&self) -> bool {
@@ -87,7 +161,7 @@ impl ApiKeys {
             || self.anthropic.is_some()
             || self.google.is_some()
             || self.open_router.is_some()
-            || self.ai_gateway.is_some()
+            || self.has_ai_gateway_key()
             || self
                 .custom_endpoints
                 .iter()
@@ -286,7 +360,7 @@ impl ApiKeyManager {
             return None;
         }
 
-        let providers: Vec<_> = self
+        let mut providers: Vec<_> = self
             .keys
             .custom_endpoints
             .iter()
@@ -313,6 +387,39 @@ impl ApiKeyManager {
             })
             .filter(|provider| !provider.models.is_empty())
             .collect();
+
+        if let Some(api_key) = self.keys.ai_gateway_key() {
+            let configured_ai_gateway_slugs: HashSet<_> = self
+                .keys
+                .custom_endpoints
+                .iter()
+                .filter(|endpoint| {
+                    is_ai_gateway_base_url(&endpoint.url)
+                        && self.keys.api_key_for_custom_endpoint(endpoint).is_some()
+                })
+                .flat_map(|endpoint| endpoint.models.iter().map(|model| model.name.trim()))
+                .collect();
+            let models: Vec<_> = AI_GATEWAY_MODELS
+                .iter()
+                .filter(|model| !configured_ai_gateway_slugs.contains(model.slug))
+                .map(
+                    |model| api::request::settings::custom_model_providers::CustomModel {
+                        slug: model.slug.to_string(),
+                        config_key: model.config_key.to_string(),
+                    },
+                )
+                .collect();
+
+            if !models.is_empty() {
+                providers.push(
+                    api::request::settings::custom_model_providers::CustomModelProvider {
+                        base_url: AI_GATEWAY_BASE_URL.to_string(),
+                        api_key: api_key.to_string(),
+                        models,
+                    },
+                );
+            }
+        }
 
         if providers.is_empty() {
             None
