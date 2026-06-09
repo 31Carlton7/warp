@@ -28,7 +28,7 @@ use crate::ai::ambient_agents::AmbientAgentTaskId;
 use crate::ai::blocklist::{BlocklistAIPermissions, RequestInput, SessionContext};
 use crate::ai::execution_profiles::profiles::AIExecutionProfilesModel;
 use crate::ai::execution_profiles::AIExecutionProfileAppExt;
-use crate::ai::llms::LLMId;
+use crate::ai::llms::{LLMId, LLMPreferences};
 use crate::ai::mcp::templatable_manager::TemplatableMCPServerInfo;
 use crate::ai::mcp::TemplatableMCPServerManager;
 use crate::server::server_api::AIApiError;
@@ -242,10 +242,15 @@ impl RequestParams {
             user_workspaces.is_aws_bedrock_credentials_enabled(app),
         );
         let is_custom_inference_enabled = user_workspaces.is_custom_inference_enabled(app);
-        let custom_model_providers = FeatureFlag::CustomInferenceEndpoints
-            .is_enabled()
+        let include_ai_gateway_models =
+            is_byo_enabled && api_key_manager.keys().has_ai_gateway_key();
+        let custom_model_providers = (FeatureFlag::CustomInferenceEndpoints.is_enabled()
+            || include_ai_gateway_models)
             .then(|| {
-                api_key_manager.custom_model_providers_for_request(is_custom_inference_enabled)
+                api_key_manager.custom_model_providers_for_request(
+                    is_custom_inference_enabled,
+                    include_ai_gateway_models,
+                )
             })
             .flatten();
         let allow_use_of_warp_credits = *AISettings::as_ref(app).can_use_warp_credits_for_fallback;
@@ -282,6 +287,14 @@ impl RequestParams {
         let ask_user_question_enabled = BlocklistAIPermissions::as_ref(app)
             .get_ask_user_question_setting(app, terminal_view_id)
             != crate::ai::execution_profiles::AskUserQuestionPermission::Never;
+        let llm_preferences = LLMPreferences::as_ref(app);
+        let model = llm_preferences.request_model_id_for(&request_input.model_id, app);
+        let coding_model =
+            llm_preferences.request_model_id_for(&request_input.coding_model_id, app);
+        let cli_agent_model =
+            llm_preferences.request_model_id_for(&request_input.cli_agent_model_id, app);
+        let computer_use_model =
+            llm_preferences.request_model_id_for(&request_input.computer_use_model_id, app);
 
         let orchestration_enabled = ai_settings.is_orchestration_enabled(app)
             && BlocklistAIPermissions::as_ref(app)
@@ -322,10 +335,10 @@ impl RequestParams {
             context_window_limit,
             metadata,
             session_context,
-            model: request_input.model_id.clone(),
-            coding_model: request_input.coding_model_id.clone(),
-            cli_agent_model: request_input.cli_agent_model_id.clone(),
-            computer_use_model: request_input.computer_use_model_id.clone(),
+            model,
+            coding_model,
+            cli_agent_model,
+            computer_use_model,
             is_memory_enabled,
             warp_drive_context_enabled,
             mcp_context,

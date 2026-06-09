@@ -2,8 +2,9 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, OnceLock};
 
 use ai::api_keys::{
-    is_ai_gateway_base_url, AiGatewayModel, ApiKeyManager, ApiKeyManagerEvent, CustomEndpoint,
-    CustomEndpointModel, AI_GATEWAY_ENDPOINT_NAME, AI_GATEWAY_MODELS,
+    ai_gateway_model_for_config_key, ai_gateway_model_for_labels, is_ai_gateway_base_url,
+    AiGatewayModel, ApiKeyManager, ApiKeyManagerEvent, CustomEndpoint, CustomEndpointModel,
+    AI_GATEWAY_ENDPOINT_NAME, AI_GATEWAY_MODELS,
 };
 pub use ai::LLMId;
 use parking_lot::FairMutex;
@@ -33,6 +34,37 @@ pub fn is_using_api_key_for_provider(provider: &LLMProvider, app: &AppContext) -
         LLMProvider::Anthropic => api_keys.is_some_and(|keys| keys.anthropic.is_some()),
         LLMProvider::Google => api_keys.is_some_and(|keys| keys.google.is_some()),
         _ => false,
+    }
+}
+
+pub fn ai_gateway_model_for_llm(llm: &LLMInfo) -> Option<&'static AiGatewayModel> {
+    ai_gateway_model_for_config_key(llm.id.as_str()).or_else(|| {
+        ai_gateway_model_for_labels([
+            llm.id.as_str(),
+            llm.display_name.as_str(),
+            llm.base_model_name.as_str(),
+        ])
+    })
+}
+
+pub fn is_using_ai_gateway_key_for_model(llm: &LLMInfo, app: &AppContext) -> bool {
+    UserWorkspaces::as_ref(app).is_byo_api_key_enabled(app)
+        && ApiKeyManager::as_ref(app).keys().has_ai_gateway_key()
+        && ai_gateway_model_for_llm(llm).is_some()
+}
+
+pub fn effective_disable_reason_for_model(
+    llm: &LLMInfo,
+    app: &AppContext,
+) -> Option<DisableReason> {
+    match llm.disable_reason {
+        Some(DisableReason::RequiresUpgrade)
+            if is_using_api_key_for_provider(&llm.provider, app)
+                || is_using_ai_gateway_key_for_model(llm, app) =>
+        {
+            None
+        }
+        _ => llm.disable_reason.clone(),
     }
 }
 
@@ -380,7 +412,8 @@ impl AvailableLLMs {
     /// and not effectively disabled for the current user).
     fn usable_info_for_id(&self, id: &LLMId, app: &AppContext) -> Option<&LLMInfo> {
         self.info_for_id(id).filter(|info| {
-            let has_byok_key = is_using_api_key_for_provider(&info.provider, app);
+            let has_byok_key = is_using_api_key_for_provider(&info.provider, app)
+                || is_using_ai_gateway_key_for_model(info, app);
             info.disable_reason
                 .as_ref()
                 .is_none_or(|reason| !reason.should_clear_preference(has_byok_key))
@@ -815,6 +848,22 @@ impl LLMPreferences {
         self.models_by_feature
             .info_for_id(id)
             .or_else(|| self.custom_llm_info_for_id(id))
+    }
+
+    pub fn request_model_id_for(&self, id: &LLMId, app: &AppContext) -> LLMId {
+        if ai_gateway_model_for_config_key(id.as_str()).is_some() {
+            return id.clone();
+        }
+        if self.custom_llm_info_for_id(id).is_some() {
+            return id.clone();
+        }
+
+        self.get_llm_info(id)
+            .filter(|info| !is_using_api_key_for_provider(&info.provider, app))
+            .filter(|info| is_using_ai_gateway_key_for_model(info, app))
+            .and_then(ai_gateway_model_for_llm)
+            .map(|model| model.config_key.into())
+            .unwrap_or_else(|| id.clone())
     }
 
     /// Resolves an `LLMId` against the user's custom-endpoint LLMs.

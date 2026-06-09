@@ -140,6 +140,32 @@ fn llm_info_round_trip_serializes_and_deserializes() {
 
 // -- build_custom_llm_infos / display label tests --
 
+fn llm_info(
+    id: &str,
+    display_name: &str,
+    provider: LLMProvider,
+    disable_reason: Option<DisableReason>,
+) -> LLMInfo {
+    LLMInfo {
+        display_name: display_name.into(),
+        base_model_name: display_name.into(),
+        id: id.into(),
+        reasoning_level: None,
+        usage_metadata: LLMUsageMetadata {
+            request_multiplier: 1,
+            credit_multiplier: None,
+        },
+        description: None,
+        disable_reason,
+        vision_supported: true,
+        spec: None,
+        provider,
+        host_configs: HashMap::new(),
+        discount_percentage: None,
+        context_window: LLMContextWindow::default(),
+    }
+}
+
 fn endpoint(
     name: &str,
     url: &str,
@@ -256,6 +282,89 @@ fn custom_endpoint_usage_display_label_resolves_alias_name_and_generic_fallback(
         preferences.custom_endpoint_usage_display_label("unknown"),
         CUSTOM_ENDPOINT_USAGE_FALLBACK_LABEL
     );
+}
+
+#[test]
+fn ai_gateway_key_enables_gated_model_and_routes_request_through_gateway() {
+    App::test((), |mut app| async move {
+        let _byok_flag = FeatureFlag::SoloUserByok.override_enabled(true);
+
+        initialize_settings_for_tests(&mut app);
+        app.add_singleton_model(|_| AuthStateProvider::new_for_test());
+        app.add_singleton_model(UserWorkspaces::default_mock);
+
+        let auto = llm_info("auto", "auto", LLMProvider::Unknown, None);
+        let gated_model = llm_info(
+            "claude-4-8-opus-max",
+            "claude 4.8 opus (max)",
+            LLMProvider::Anthropic,
+            Some(DisableReason::RequiresUpgrade),
+        );
+        let manual_gateway_model_id = LLMId::from("uuid-gateway");
+        let manual_gateway_model = llm_info(
+            manual_gateway_model_id.as_str(),
+            "claude-4-8-opus-max",
+            LLMProvider::Unknown,
+            None,
+        );
+        let preferences = LLMPreferences {
+            models_by_feature: ModelsByFeature {
+                agent_mode: AvailableLLMs::new(
+                    LLMId::from("auto"),
+                    vec![auto, gated_model.clone()],
+                    None,
+                )
+                .unwrap(),
+                ..Default::default()
+            },
+            last_update: None,
+            base_llm_for_terminal_view: HashMap::new(),
+            custom_llms: vec![manual_gateway_model],
+        };
+        let model_id = LLMId::from("claude-4-8-opus-max");
+
+        app.read(|ctx| {
+            assert_eq!(
+                effective_disable_reason_for_model(&gated_model, ctx),
+                Some(DisableReason::RequiresUpgrade)
+            );
+            assert_eq!(
+                preferences.request_model_id_for(&model_id, ctx).as_str(),
+                "claude-4-8-opus-max"
+            );
+        });
+
+        ApiKeyManager::handle(&app).update(&mut app, |manager, ctx| {
+            manager.set_ai_gateway_key(Some("vck-test".to_string()), ctx);
+        });
+
+        app.read(|ctx| {
+            assert_eq!(effective_disable_reason_for_model(&gated_model, ctx), None);
+            assert!(is_using_ai_gateway_key_for_model(&gated_model, ctx));
+            assert_eq!(
+                preferences.request_model_id_for(&model_id, ctx).as_str(),
+                "ai-gateway:anthropic/claude-opus-4.8"
+            );
+            assert_eq!(
+                preferences
+                    .request_model_id_for(&manual_gateway_model_id, ctx)
+                    .as_str(),
+                "uuid-gateway"
+            );
+        });
+
+        ApiKeyManager::handle(&app).update(&mut app, |manager, ctx| {
+            manager.set_anthropic_key(Some("sk-ant-test".to_string()), ctx);
+        });
+
+        app.read(|ctx| {
+            assert_eq!(effective_disable_reason_for_model(&gated_model, ctx), None);
+            assert_eq!(
+                preferences.request_model_id_for(&model_id, ctx).as_str(),
+                "claude-4-8-opus-max"
+            );
+        });
+    });
 }
 
 #[test]

@@ -10,6 +10,7 @@ use warpui::fonts::{Properties, Style};
 use warpui::{Action, AppContext, Element, SingletonEntity as _};
 
 use crate::ai::llms::{
+    effective_disable_reason_for_model, is_using_ai_gateway_key_for_model,
     is_using_api_key_for_provider, should_show_bedrock_icon_for_model, DisableReason, LLMId,
     LLMInfo, LLMPreferences,
 };
@@ -86,7 +87,9 @@ fn make_item_fields<A: Action + Clone>(
         .custom_llm_info_for_id(&llm.id)
         .is_some();
     let is_using_bedrock = should_show_bedrock_icon_for_model(llm, app);
-    let is_using_api_key = is_custom_endpoint || is_using_api_key_for_provider(&llm.provider, app);
+    let is_using_api_key = is_custom_endpoint
+        || is_using_api_key_for_provider(&llm.provider, app)
+        || is_using_ai_gateway_key_for_model(llm, app);
     let leading_icon = if is_using_bedrock {
         Icon::Aws
     } else {
@@ -154,11 +157,12 @@ fn make_item_fields<A: Action + Clone>(
         MenuItemFields::new(label).with_icon(leading_icon)
     };
 
+    let disable_reason = effective_disable_reason_for_model(llm, app);
     item = item
         .with_on_select_action(action(llm))
-        .with_disabled(llm.disable_reason.is_some());
+        .with_disabled(disable_reason.is_some());
 
-    if let Some(reason) = &llm.disable_reason {
+    if let Some(reason) = &disable_reason {
         item = item
             .with_tooltip(reason.tooltip_text())
             .with_tooltip_position(MenuTooltipPosition::Above);

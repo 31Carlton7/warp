@@ -25,6 +25,7 @@ use super::model_spec_scores::{
 };
 use crate::ai::execution_profiles::model_menu_items::is_auto;
 use crate::ai::llms::{
+    effective_disable_reason_for_model, is_using_ai_gateway_key_for_model,
     is_using_api_key_for_provider, should_show_bedrock_icon_for_model, DisableReason, LLMId,
     LLMInfo, LLMPreferences, LLMProvider, LLMSpec,
 };
@@ -256,22 +257,15 @@ struct ModelSearchItem {
 
 impl ModelSearchItem {
     fn new(llm: &LLMInfo, active_llm_id: &LLMId, app: &AppContext) -> Self {
-        // If the model requires an upgrade but the user already has a BYOK key
-        // for this provider, treat it as enabled by clearing the disable reason.
-        let disable_reason = if llm.disable_reason == Some(DisableReason::RequiresUpgrade)
-            && is_using_api_key_for_provider(&llm.provider, app)
-        {
-            None
-        } else {
-            llm.disable_reason.clone()
-        };
+        let disable_reason = effective_disable_reason_for_model(llm, app);
         let is_custom_endpoint = LLMPreferences::as_ref(app)
             .custom_llm_info_for_id(&llm.id)
             .is_some();
         let is_auto = is_auto(llm);
         let is_using_bedrock = should_show_bedrock_icon_for_model(llm, app);
-        let is_using_api_key =
-            is_custom_endpoint || is_using_api_key_for_provider(&llm.provider, app);
+        let is_using_api_key = is_custom_endpoint
+            || is_using_api_key_for_provider(&llm.provider, app)
+            || is_using_ai_gateway_key_for_model(llm, app);
         let leading_icon = if is_using_bedrock {
             Icon::Aws
         } else {
@@ -433,7 +427,7 @@ impl SearchItem for ModelSearchItem {
 
         if should_show_discount_chip(
             self.discount_percentage,
-            is_using_api_key_for_provider(&self.provider, app) || self.is_using_bedrock,
+            self.credential_icon.is_some() || self.is_using_bedrock,
         ) {
             let discount_percentage = self.discount_percentage.unwrap_or(0.);
             let chip = Container::new(
@@ -478,8 +472,9 @@ impl SearchItem for ModelSearchItem {
         };
         let header = render_model_spec_header(title, description, app);
 
-        let is_using_api_key =
-            self.is_custom_endpoint || is_using_api_key_for_provider(&self.provider, app);
+        let is_using_api_key = self.is_custom_endpoint
+            || is_using_api_key_for_provider(&self.provider, app)
+            || self.credential_icon.is_some();
         let cost_row = if self.is_using_bedrock || is_using_api_key {
             let search_query = if self.is_using_bedrock {
                 "bedrock"

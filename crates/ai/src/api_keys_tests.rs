@@ -157,12 +157,52 @@ fn has_custom_endpoints_true_when_present() {
     assert!(keys.has_custom_endpoints());
 }
 
+#[test]
+fn ai_gateway_model_matching_resolves_warp_model_labels() {
+    assert_eq!(
+        ai_gateway_model_for_labels(["claude-4-8-opus-max"])
+            .unwrap()
+            .config_key,
+        "ai-gateway:anthropic/claude-opus-4.8"
+    );
+    assert_eq!(
+        ai_gateway_model_for_labels(["claude 4.7 opus (high)"])
+            .unwrap()
+            .slug,
+        "anthropic/claude-opus-4.7"
+    );
+    assert_eq!(
+        ai_gateway_model_for_labels(["gpt-5.2-pro"]).unwrap().slug,
+        "openai/gpt-5.2-pro"
+    );
+    assert_eq!(
+        ai_gateway_model_for_labels(["gpt-5.2-codex"]).unwrap().slug,
+        "openai/gpt-5.2-codex"
+    );
+    assert_eq!(
+        ai_gateway_model_for_labels(["gpt-5.2 (medium reasoning)"])
+            .unwrap()
+            .slug,
+        "openai/gpt-5.2"
+    );
+    assert_eq!(
+        ai_gateway_model_for_labels(["gemini 3.1 pro"])
+            .unwrap()
+            .slug,
+        "google/gemini-3.1-pro-preview"
+    );
+    assert_eq!(
+        ai_gateway_model_for_labels(["glm 5.1"]).unwrap().slug,
+        "zai/glm-5.1"
+    );
+}
+
 // ── custom_model_providers_for_request ──────────────────────────
 
 #[test]
 fn custom_model_providers_none_when_empty() {
     let mgr = make_manager(ApiKeys::default());
-    assert!(mgr.custom_model_providers_for_request(true).is_none());
+    assert!(mgr.custom_model_providers_for_request(true, true).is_none());
 }
 
 #[test]
@@ -171,7 +211,9 @@ fn custom_model_providers_none_when_byo_disabled() {
         custom_endpoints: vec![endpoint("ep", "https://a.io", "k", &[("m", None)])],
         ..Default::default()
     });
-    assert!(mgr.custom_model_providers_for_request(false).is_none());
+    assert!(mgr
+        .custom_model_providers_for_request(false, false)
+        .is_none());
 }
 
 #[test]
@@ -185,7 +227,7 @@ fn custom_model_providers_populates_single_endpoint() {
         )],
         ..Default::default()
     });
-    let result = mgr.custom_model_providers_for_request(true).unwrap();
+    let result = mgr.custom_model_providers_for_request(true, false).unwrap();
     assert_eq!(result.providers.len(), 1);
     let p = &result.providers[0];
     assert_eq!(p.base_url, "https://custom.io/v1");
@@ -202,7 +244,7 @@ fn ai_gateway_key_adds_default_gateway_models() {
         ..Default::default()
     });
 
-    let result = mgr.custom_model_providers_for_request(true).unwrap();
+    let result = mgr.custom_model_providers_for_request(false, true).unwrap();
     assert_eq!(result.providers.len(), 1);
     let provider = &result.providers[0];
     assert_eq!(provider.base_url, AI_GATEWAY_BASE_URL);
@@ -236,7 +278,7 @@ fn multiple_endpoints_all_serialize() {
         ],
         ..Default::default()
     });
-    let result = mgr.custom_model_providers_for_request(true).unwrap();
+    let result = mgr.custom_model_providers_for_request(true, false).unwrap();
     assert_eq!(result.providers.len(), 2);
     assert_eq!(result.providers[0].base_url, "https://a.io");
     assert_eq!(result.providers[0].models[0].config_key, "uuid-a");
@@ -253,7 +295,9 @@ fn byok_disabled_returns_none_even_with_endpoints() {
         custom_endpoints: vec![endpoint("ep", "https://a.io", "k", &[("m", None)])],
         ..Default::default()
     });
-    assert!(mgr.custom_model_providers_for_request(false).is_none());
+    assert!(mgr
+        .custom_model_providers_for_request(false, false)
+        .is_none());
 }
 
 #[test]
@@ -265,7 +309,7 @@ fn empty_api_key_endpoints_are_skipped() {
         ],
         ..Default::default()
     });
-    let result = mgr.custom_model_providers_for_request(true).unwrap();
+    let result = mgr.custom_model_providers_for_request(true, false).unwrap();
     assert_eq!(result.providers.len(), 1);
     assert_eq!(result.providers[0].base_url, "https://b.io");
 }
@@ -286,7 +330,7 @@ fn ai_gateway_endpoint_uses_ai_gateway_key_when_endpoint_key_empty() {
         )],
         ..Default::default()
     });
-    let result = mgr.custom_model_providers_for_request(true).unwrap();
+    let result = mgr.custom_model_providers_for_request(true, true).unwrap();
     let manual_provider = result
         .providers
         .iter()
@@ -321,7 +365,7 @@ fn ai_gateway_endpoint_without_any_key_is_skipped() {
         )],
         ..Default::default()
     });
-    assert!(mgr.custom_model_providers_for_request(true).is_none());
+    assert!(mgr.custom_model_providers_for_request(true, true).is_none());
 }
 
 #[test]
@@ -335,7 +379,9 @@ fn endpoints_with_only_empty_models_are_skipped() {
         )],
         ..Default::default()
     });
-    assert!(mgr.custom_model_providers_for_request(true).is_none());
+    assert!(mgr
+        .custom_model_providers_for_request(true, false)
+        .is_none());
 }
 
 // ── display_label fallback ─────────────────────────────────────
