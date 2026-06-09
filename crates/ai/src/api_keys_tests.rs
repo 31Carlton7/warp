@@ -172,6 +172,54 @@ fn ai_gateway_model_matching_resolves_warp_model_labels() {
         "anthropic/claude-opus-4.7"
     );
     assert_eq!(
+        ai_gateway_model_for_labels(["claude 4.6 opus (max)"])
+            .unwrap()
+            .slug,
+        "anthropic/claude-opus-4.6"
+    );
+    assert_eq!(
+        ai_gateway_model_for_labels(["claude 4.6 sonnet (max)"])
+            .unwrap()
+            .slug,
+        "anthropic/claude-sonnet-4.6"
+    );
+    assert_eq!(
+        ai_gateway_model_for_labels(["claude 4.5 opus (thinking)"])
+            .unwrap()
+            .slug,
+        "anthropic/claude-opus-4.5"
+    );
+    assert_eq!(
+        ai_gateway_model_for_labels(["claude 4.5 sonnet (thinking)"])
+            .unwrap()
+            .slug,
+        "anthropic/claude-sonnet-4.5"
+    );
+    assert_eq!(
+        ai_gateway_model_for_labels(["claude 5 fable (high)"])
+            .unwrap()
+            .slug,
+        "anthropic/claude-fable-5"
+    );
+    assert_eq!(
+        ai_gateway_model_for_labels(["claude 5 fable (max)"])
+            .unwrap()
+            .slug,
+        "anthropic/claude-fable-5"
+    );
+    assert_eq!(
+        ai_gateway_model_for_labels(["gpt-5.5 (medium reasoning)"])
+            .unwrap()
+            .slug,
+        "openai/gpt-5.5"
+    );
+    assert_eq!(
+        ai_gateway_model_for_labels(["gpt-5.4 (xhigh)"])
+            .unwrap()
+            .slug,
+        "openai/gpt-5.4"
+    );
+    assert_eq!(
         ai_gateway_model_for_labels(["gpt-5.2-pro"]).unwrap().slug,
         "openai/gpt-5.2-pro"
     );

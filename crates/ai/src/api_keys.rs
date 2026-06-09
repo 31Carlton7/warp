@@ -24,6 +24,12 @@ pub const AI_GATEWAY_MODEL_CONFIG_KEY_PREFIX: &str = "ai-gateway:";
 
 pub const AI_GATEWAY_MODELS: &[AiGatewayModel] = &[
     AiGatewayModel {
+        display_name: "claude 5 fable",
+        slug: "anthropic/claude-fable-5",
+        config_key: "ai-gateway:anthropic/claude-fable-5",
+        match_patterns: &["claude5fable", "claudefable5"],
+    },
+    AiGatewayModel {
         display_name: "claude 4.8 opus",
         slug: "anthropic/claude-opus-4.8",
         config_key: "ai-gateway:anthropic/claude-opus-4.8",
@@ -34,6 +40,42 @@ pub const AI_GATEWAY_MODELS: &[AiGatewayModel] = &[
         slug: "anthropic/claude-opus-4.7",
         config_key: "ai-gateway:anthropic/claude-opus-4.7",
         match_patterns: &["claude47opus", "claudeopus47"],
+    },
+    AiGatewayModel {
+        display_name: "claude 4.6 opus",
+        slug: "anthropic/claude-opus-4.6",
+        config_key: "ai-gateway:anthropic/claude-opus-4.6",
+        match_patterns: &["claude46opus", "claudeopus46"],
+    },
+    AiGatewayModel {
+        display_name: "claude 4.6 sonnet",
+        slug: "anthropic/claude-sonnet-4.6",
+        config_key: "ai-gateway:anthropic/claude-sonnet-4.6",
+        match_patterns: &["claude46sonnet", "claudesonnet46"],
+    },
+    AiGatewayModel {
+        display_name: "claude 4.5 opus",
+        slug: "anthropic/claude-opus-4.5",
+        config_key: "ai-gateway:anthropic/claude-opus-4.5",
+        match_patterns: &["claude45opus", "claudeopus45"],
+    },
+    AiGatewayModel {
+        display_name: "claude 4.5 sonnet",
+        slug: "anthropic/claude-sonnet-4.5",
+        config_key: "ai-gateway:anthropic/claude-sonnet-4.5",
+        match_patterns: &["claude45sonnet", "claudesonnet45"],
+    },
+    AiGatewayModel {
+        display_name: "gpt-5.5",
+        slug: "openai/gpt-5.5",
+        config_key: "ai-gateway:openai/gpt-5.5",
+        match_patterns: &["gpt55"],
+    },
+    AiGatewayModel {
+        display_name: "gpt-5.4",
+        slug: "openai/gpt-5.4",
+        config_key: "ai-gateway:openai/gpt-5.4",
+        match_patterns: &["gpt54"],
     },
     AiGatewayModel {
         display_name: "gpt-5.2 pro",
